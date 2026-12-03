@@ -288,8 +288,9 @@ mode600 "$home/.ansible/vault/ans-dev" || fail "ansible: vault key dev missing o
 vault="$tmp/ans/inventory/dev/group_vars/all/vault.yml"
 printf 'vault_check: round-trip\n' |
 	HOME=$home ANSIBLE_CONFIG="$tmp/ans/ansible.cfg" "$tmp/ans/.venv/bin/ansible-vault" encrypt --encrypt-vault-id dev --output "$vault" 2>/dev/null
-HOME=$home ANSIBLE_CONFIG="$tmp/ans/ansible.cfg" "$tmp/ans/.venv/bin/ansible" localhost -m debug -a var=vault_check 2>/dev/null |
-	grep 'round-trip' >/dev/null || fail "ansible: vaulted variable did not decrypt with the dev key"
+# ansible-core 2.22 prints a vaulted value as $REDACTED$, so ansible compares it instead of showing it.
+HOME=$home ANSIBLE_CONFIG="$tmp/ans/ansible.cfg" "$tmp/ans/.venv/bin/ansible" localhost -m assert -a "that='vault_check == \"round-trip\"'" >/dev/null 2>&1 ||
+	fail "ansible: vaulted variable did not decrypt with the dev key"
 "$tmp/ans/bin/vault-check.sh" || fail "ansible: vault-check rejected an encrypted file"
 printf 'plain: oops\n' >"$tmp/ans/inventory/prod/group_vars/all/vault.yml"
 ! "$tmp/ans/bin/vault-check.sh" 2>/dev/null || fail "ansible: vault-check accepted a plaintext vault file"
