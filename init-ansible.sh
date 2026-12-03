@@ -48,13 +48,24 @@ pip_option() {
 # Print the newest release of collection $1 uploaded before $cutoff, or the newest of all when the cooldown is off; Galaxy pages the list.
 galaxy_version() {
 	.venv/bin/python - "$1" "$cutoff" <<'PY'
-import json, sys, urllib.parse, urllib.request
+import http.client, json, sys, time, urllib.parse, urllib.request
+def fetch(request, timeout):
+    # Three tries, 5 and 10 s apart: one slow TLS handshake or server error should not end the run.
+    for wait in (5, 10, None):
+        try:
+            with urllib.request.urlopen(request, timeout=timeout) as response:
+                return json.load(response)
+        except (OSError, http.client.HTTPException) as err:
+            code = getattr(err, "code", None)
+            if wait is None or (code is not None and code < 500 and code != 429):
+                raise
+        time.sleep(wait)
 ns, name = sys.argv[1].split(".")
 cutoff = sys.argv[2]
 url = "https://galaxy.ansible.com/api/v3/plugin/ansible/content/published/collections/index/%s/%s/versions/?limit=100" % (ns, name)
 releases = []
 while url:
-    page = json.load(urllib.request.urlopen(url, timeout=30))
+    page = fetch(url, 30)
     releases += page["data"]
     url = page["links"]["next"] and urllib.parse.urljoin(url, page["links"]["next"])
 def numeric(v):
@@ -71,7 +82,18 @@ PY
 # Exit 2 means a release is too new; any other failure means Galaxy did not answer, which must not read as one.
 check_collection_cooldown() {
 	[ -z "$cutoff" ] || .venv/bin/python - "$cutoff" "$@" <<'PY'
-import json, sys, urllib.parse, urllib.request
+import http.client, json, sys, time, urllib.parse, urllib.request
+def fetch(request, timeout):
+    # Three tries, 5 and 10 s apart: one slow TLS handshake or server error should not end the run.
+    for wait in (5, 10, None):
+        try:
+            with urllib.request.urlopen(request, timeout=timeout) as response:
+                return json.load(response)
+        except (OSError, http.client.HTTPException) as err:
+            code = getattr(err, "code", None)
+            if wait is None or (code is not None and code < 500 and code != 429):
+                raise
+        time.sleep(wait)
 cutoff, manifests = sys.argv[1], sys.argv[2:]
 for manifest in manifests:
     info = json.load(open(manifest))["collection_info"]
@@ -80,10 +102,10 @@ for manifest in manifests:
     release = None
     try:
         while url and release is None:
-            page = json.load(urllib.request.urlopen(url, timeout=30))
+            page = fetch(url, 30)
             release = next((r for r in page["data"] if r["version"] == version), None)
             url = page["links"]["next"] and urllib.parse.urljoin(url, page["links"]["next"])
-    except (OSError, ValueError) as err:
+    except (OSError, ValueError, http.client.HTTPException) as err:
         sys.exit("galaxy.ansible.com did not answer for %s.%s %s: %s" % (namespace, name, version, err))
     if release is None:
         sys.exit("%s.%s %s is not listed by Galaxy" % (namespace, name, version))
@@ -97,7 +119,18 @@ PY
 write_lock() {
 	# The index URL can carry credentials, and argv is world-readable in /proc while the environment is not.
 	LOCK_INDEX="${index:-https://pypi.org/simple}" .venv/bin/python - "$1" "$2" "$3" "$cutoff" <<'PY'
-import base64, json, os, re, sys, urllib.parse, urllib.request
+import base64, http.client, json, os, re, sys, time, urllib.parse, urllib.request
+def fetch(request, timeout):
+    # Three tries, 5 and 10 s apart: one slow TLS handshake or server error should not end the run.
+    for wait in (5, 10, None):
+        try:
+            with urllib.request.urlopen(request, timeout=timeout) as response:
+                return json.load(response)
+        except (OSError, http.client.HTTPException) as err:
+            code = getattr(err, "code", None)
+            if wait is None or (code is not None and code < 500 and code != 429):
+                raise
+        time.sleep(wait)
 report, out, header, cutoff = sys.argv[1:5]
 index = urllib.parse.urlsplit(os.environ["LOCK_INDEX"])
 # urllib ignores the user:password of a URL, so they go as the Basic header pip would send, and no redirect carries it on.
@@ -114,7 +147,7 @@ for item in json.load(open(report))["install"]:
     request = urllib.request.Request("%s/%s/" % (index.rstrip("/"), name), headers={"Accept": "application/vnd.pypi.simple.v1+json"})
     if auth:
         request.add_unredirected_header("Authorization", auth)
-    files = json.load(urllib.request.urlopen(request, timeout=60))["files"]
+    files = fetch(request, 60)["files"]
     hashes = sorted({f["hashes"]["sha256"] for f in files
                      if f["filename"].endswith(".whl") and f["filename"].split("-")[1] == version
                      and not f.get("yanked") and (not cutoff or f.get("upload-time", "") < cutoff)})
