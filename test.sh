@@ -78,7 +78,8 @@ echo "ok: no path means this directory, two paths rejected"
 	fail "terraform: generated files are not canonically formatted"
 valid_json "$tmp/tf/.vscode/extensions.json"
 [ ! -e "$tmp/tf/.github" ] || fail "terraform: scaffold generated .github"
-git -C "$tmp/tf" check-attr eol -- main.tf | grep -q 'eol: lf' ||
+# No grep -q after a pipe: under pipefail its early exit can end the writer with SIGPIPE and fail a match.
+git -C "$tmp/tf" check-attr eol -- main.tf | grep 'eol: lf' >/dev/null ||
 	fail "terraform: .gitattributes does not force LF"
 echo "ok: terraform scaffold"
 
@@ -108,7 +109,7 @@ mkdir "$tmp/tf/.vscode"
 echo "ok: terraform -f keeps files, before or after the path"
 
 # clean.sh takes only what a scaffold run rebuilds; lockfiles, state and project files stay unless asked for.
-./clean.sh -n "$tmp/tf" | grep -qx 'would remove .terraform' || fail "clean: dry run did not name .terraform"
+./clean.sh -n "$tmp/tf" | grep -x 'would remove .terraform' >/dev/null || fail "clean: dry run did not name .terraform"
 [ -d "$tmp/tf/.terraform" ] || fail "clean: dry run removed something"
 : >"$tmp/tf/terraform.tfstate"
 # A tool's own log is rebuilt by the next run; one the project keeps by hand is not, so a *.log glob would lose it.
@@ -221,12 +222,12 @@ installed=("$tmp/ans"/collections/ansible_collections/*/*/MANIFEST.json)
 [ "$(wc -l <"$tmp/ans/collections/lock.sha256")" -eq "${#installed[@]}" ] || fail "ansible: collections/lock.sha256 does not cover every installed collection"
 [ "$(grep -c 'version: "' "$tmp/ans/collections/requirements.yml")" -eq "${#installed[@]}" ] || fail "ansible: requirements.yml does not pin every installed collection, dependencies included"
 [ ! -e "$tmp/ans/.github" ] || fail "ansible: scaffold generated .github"
-git -C "$tmp/ans" check-attr eol -- bin/vault-check.sh | grep -q 'eol: lf' ||
+git -C "$tmp/ans" check-attr eol -- bin/vault-check.sh | grep 'eol: lf' >/dev/null ||
 	fail "ansible: .gitattributes does not force LF"
 # Facts carry the whole environment of the shell, so nothing may cache them to disk: not ansible, not navigator's replay.
 [ ! -e "$tmp/ans/.ansible_cache" ] || fail "ansible: the verify run cached facts to disk"
 ! grep -q fact_caching "$tmp/ans/ansible.cfg" || fail "ansible: generated ansible.cfg enables a fact cache"
-grep -A1 'playbook-artifact' "$tmp/ans/ansible-navigator.yml" | grep -q 'enable: false' || fail "ansible: navigator replay artifacts are not disabled"
+grep -A1 'playbook-artifact' "$tmp/ans/ansible-navigator.yml" | grep 'enable: false' >/dev/null || fail "ansible: navigator replay artifacts are not disabled"
 grep -q 'locked with Python' "$tmp/ans/requirements.txt" || fail "ansible: lockfile header does not record the Python it was locked with"
 case ${COOLDOWN_DAYS:-7} in 0) want='no cooldown' ;; *) want='uploaded before' ;; esac
 grep -q "$want" "$tmp/ans/requirements.txt" || fail "ansible: lockfile header does not record the cooldown the run was given"
@@ -288,7 +289,7 @@ vault="$tmp/ans/inventory/dev/group_vars/all/vault.yml"
 printf 'vault_check: round-trip\n' |
 	HOME=$home ANSIBLE_CONFIG="$tmp/ans/ansible.cfg" "$tmp/ans/.venv/bin/ansible-vault" encrypt --encrypt-vault-id dev --output "$vault" 2>/dev/null
 HOME=$home ANSIBLE_CONFIG="$tmp/ans/ansible.cfg" "$tmp/ans/.venv/bin/ansible" localhost -m debug -a var=vault_check 2>/dev/null |
-	grep -q 'round-trip' || fail "ansible: vaulted variable did not decrypt with the dev key"
+	grep 'round-trip' >/dev/null || fail "ansible: vaulted variable did not decrypt with the dev key"
 "$tmp/ans/bin/vault-check.sh" || fail "ansible: vault-check rejected an encrypted file"
 printf 'plain: oops\n' >"$tmp/ans/inventory/prod/group_vars/all/vault.yml"
 ! "$tmp/ans/bin/vault-check.sh" 2>/dev/null || fail "ansible: vault-check accepted a plaintext vault file"
