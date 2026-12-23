@@ -100,6 +100,8 @@ command -v "$TF_BIN" >/dev/null 2>&1 || die "$TF_BIN not found"
 command -v git >/dev/null 2>&1 || die "git not found; Git 2.28 or newer is required"
 
 project=${1:-.}
+# A leading dash would be read as an option by ls, mkdir and cd.
+case $project in -*) project=./$project ;; esac
 [ ! -e "$project" ] || [ -d "$project" ] || die "$project is a file, not a directory"
 # git init in the home directory would make everything below it one repository.
 if [ -d "$project" ] && [ "$(cd -P -- "$project" && pwd -P)" = "$(cd -P -- "$HOME" && pwd -P)" ]; then
@@ -261,6 +263,7 @@ put .gitignore <<'GIT'
 *.tfstate
 *.tfstate.*
 *.tfplan
+tfplan
 crash.log
 crash.*.log
 .terraformrc

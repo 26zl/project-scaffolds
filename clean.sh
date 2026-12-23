@@ -64,6 +64,8 @@ set -- ${args[@]+"${args[@]}"}
 }
 
 project=${1:-.}
+# A leading dash would be read as an option by ls, mkdir and cd.
+case $project in -*) project=./$project ;; esac
 [ -d "$project" ] || die "$project is not a directory"
 cd "$project"
 root=$PWD
