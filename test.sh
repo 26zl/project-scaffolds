@@ -67,12 +67,19 @@ ln -s "$tmp/outside-roles" "$tmp/linked-ansible/roles"
 linked=$(HOME=$home PYTHON_VERSION=-missing ./init-ansible.sh -f "$tmp/linked-ansible" 2>&1 || true)
 expect "$linked" '*roles is a symbolic link*' "ansible: a managed directory symlink was not refused"
 [ ! -e "$tmp/outside-roles/.gitkeep" ] || fail "ansible: a managed directory symlink wrote outside the project"
+# A path that starts with a dash is a directory, not an option for ls, mkdir or cd.
+mkdir -p "$tmp/dash/-x"
+(cd "$tmp/dash" && printf 'x\n' >-x/.keep && ! HOME=$home "$repo/init-terraform.sh" -- -x >/dev/null 2>&1) || fail "terraform: a dash path was accepted as empty"
+dash=$(cd "$tmp/dash" && HOME=$home "$repo/init-terraform.sh" -o -f -- -x 2>&1) || fail "terraform: a path starting with a dash failed: $dash"
+[ -f "$tmp/dash/-x/main.tf" ] || fail "terraform: a path starting with a dash was not scaffolded"
+expect "$(cd "$tmp/dash" && HOME=$home PYTHON_VERSION=-missing "$repo/init-ansible.sh" -f -- -x 2>&1 || true)" '*1/6] virtualenv*' "ansible: a path starting with a dash was not scaffolded"
+(cd "$tmp/dash" && "$repo/clean.sh" -n -- -x >/dev/null) || fail "clean: a path starting with a dash failed"
 echo "ok: no path means this directory, two paths rejected"
 
 ./init-terraform.sh "$tmp/tf" >/dev/null
 ! git -C "$tmp/tf" rev-parse --verify -q HEAD >/dev/null || fail "terraform: scaffold made a commit"
 ! git -C "$tmp/tf" check-ignore .terraform.lock.hcl envs/dev.tfvars >/dev/null || fail "terraform: lockfile or env tfvars is gitignored"
-[ "$(git -C "$tmp/tf" check-ignore .terraform terraform.tfstate secret.tfvars | wc -l)" -eq 3 ] ||
+[ "$(git -C "$tmp/tf" check-ignore .terraform terraform.tfstate secret.tfvars tfplan | wc -l)" -eq 4 ] ||
 	fail "terraform: state or stray tfvars not gitignored"
 "${TF_BIN:-terraform}" fmt -check -recursive "$tmp/tf" >/dev/null ||
 	fail "terraform: generated files are not canonically formatted"
@@ -207,7 +214,7 @@ echo "ok: guard names what it found"
 
 ans_out=$(HOME=$home ./init-ansible.sh "$tmp/ans")
 ! git -C "$tmp/ans" rev-parse --verify -q HEAD >/dev/null || fail "ansible: scaffold made a commit"
-[ "$(git -C "$tmp/ans" check-ignore .venv .vault_pass collections/ansible_collections playbooks/site-artifact-1.json .ansible | wc -l)" -eq 5 ] ||
+[ "$(git -C "$tmp/ans" check-ignore .venv .vault_pass .vault-pass vault_pass.txt vault-pass collections/ansible_collections playbooks/site-artifact-1.json .ansible | wc -l)" -eq 8 ] ||
 	fail "ansible: venv, vault password, installed collections, navigator artifacts or ansible-lint's ANSIBLE_HOME not gitignored"
 valid_json "$tmp/ans/.vscode/settings.json"
 grep -q ansibleNavigator "$tmp/ans/.vscode/settings.json" || fail "ansible: navigator path missing from settings.json"

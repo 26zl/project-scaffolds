@@ -268,6 +268,8 @@ esac
 command -v git >/dev/null 2>&1 || die "git not found; Git 2.28 or newer is required"
 
 project=${1:-.}
+# A leading dash would be read as an option by ls, mkdir and cd.
+case $project in -*) project=./$project ;; esac
 [ ! -e "$project" ] || [ -d "$project" ] || die "$project is a file, not a directory"
 # The home directory holds ~/.ansible and often a personal .venv, and git init would make all of it one repository.
 if [ -d "$project" ] && [ "$(cd -P -- "$project" && pwd -P)" = "$(cd -P -- "$HOME" && pwd -P)" ]; then
@@ -414,8 +416,8 @@ else
 		# --uploaded-prior-to arrived in pip 26.0 and the venv's bundled pip may be older, so the lock is taken by a hash-pinned pip that obeys the cooldown itself. Bump it with
 		#   python3 -c 'import json,datetime as dt,urllib.request; d=json.load(urllib.request.urlopen("https://pypi.org/pypi/pip/json")); cut=(dt.datetime.now(dt.timezone.utc)-dt.timedelta(days=7)).strftime("%Y-%m-%dT%H:%M:%SZ"); ok={v:f for v,f in d["releases"].items() if f and v.replace(".","").isdigit() and max(x["upload_time_iso_8601"] for x in f)<cut}; v=max(ok,key=lambda v:tuple(map(int,v.split(".")))); print("pip=="+v, *sorted("    --hash=sha256:"+x["digests"]["sha256"] for x in ok[v] if x["packagetype"]=="bdist_wheel"), sep=" \\\n")'
 		.venv/bin/pip install -q --require-hashes --only-binary=:all: -r /dev/stdin <<'BOOT'
-pip==26.2.1 \
-    --hash=sha256:71138adf1f4ca900cdb7d289c21b7494329f2332b6d85f0e1c42108c0384ed3e
+pip==26.3.1 \
+    --hash=sha256:5a08f47025d7d2502ca1434017098ba9ad26ab253cbfde8065aa4accc0d22afb
 BOOT
 		# write_lock reads the index on its own, so it is handed pip's CA bundle and index; pip itself already knows both.
 		cert=${PIP_CERT:-$(pip_option cert || true)}
@@ -613,6 +615,9 @@ collections/ansible_collections/
 .ansible/
 .ansible_cache/
 .vault_pass*
+.vault-pass*
+vault_pass*
+vault-pass*
 *.retry
 __pycache__/
 *.log
